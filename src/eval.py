@@ -50,7 +50,7 @@ def get_ragas_models():
         raise ValueError("GROQ_API_KEY not found in .env")
 
     judge_llm = LangchainLLMWrapper(
-        ChatGroq(model="openai/gpt-oss-20b", temperature=0.0, max_tokens= 2048, api_key=api_key)
+        ChatGroq(model="openai/gpt-oss-20b", temperature=0.0, max_tokens= 4096, api_key=api_key)
     )
     eval_embeddings = LangchainEmbeddingsWrapper(
         HuggingFaceEmbeddings(model_name="BAAI/bge-small-en-v1.5")
@@ -91,7 +91,7 @@ def evaluate_mode(
 
     dataset = Dataset.from_dict(rows)
     run_config = RunConfig(max_workers=1, timeout=120, max_retries=1)
-
+    answer_relevancy.strictness = 1
     scores = evaluate(
         dataset=dataset,
         metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
@@ -104,10 +104,10 @@ def evaluate_mode(
 
 if __name__ == "__main__":
     retriever = HybridRetriever(use_reranker=True)
-    generator = GroundedGenerator()
+    generator = GroundedGenerator(model_name = "openai/gpt-oss-20b")
     judge_llm, eval_embeddings = get_ragas_models()
 
-    modes = ["dense_only", "hybrid", "hybrid_rerank"]
+    modes = ["hybrid_rerank"]
     summary = {}
 
     for mode in modes:
