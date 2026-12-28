@@ -106,7 +106,7 @@ class HybridVectorStore:
 
 
 if __name__ == "__main__":
-    from ingestion import run_ingestion
+    from src.ingestion import run_ingestion
 
     chunks = run_ingestion("data")
     store = HybridVectorStore()

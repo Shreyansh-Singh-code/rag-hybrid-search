@@ -15,8 +15,8 @@ from langchain_groq import ChatGroq
 from langchain_huggingface import HuggingFaceEmbeddings
 
 from ragas.run_config import RunConfig
-from retrieval import HybridRetriever
-from generation import GroundedGenerator, DEFAULT_LLM_MODEL
+from src.generation import GroundedGenerator, DEFAULT_LLM_MODEL
+from src.retrieval import HybridRetriever
 
 load_dotenv()
 

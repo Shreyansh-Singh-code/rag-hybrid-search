@@ -3,7 +3,7 @@ from qdrant_client import QdrantClient, models
 from fastembed import TextEmbedding, SparseTextEmbedding
 from sentence_transformers import CrossEncoder
 
-from vector_store import (
+from src.vector_store import (
     COLLECTION_NAME,
     STORAGE_PATH,
     DENSE_MODEL_NAME,
