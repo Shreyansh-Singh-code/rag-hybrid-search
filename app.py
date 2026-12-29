@@ -34,6 +34,7 @@ def initialize_session() -> None:
     st.session_state.setdefault("index_path", None)
     st.session_state.setdefault("index_files", [])
     st.session_state.setdefault("chunk_count", 0)
+    st.session_state.setdefault("ingestion_warnings", [])
     st.session_state.setdefault("retriever", None)
     st.session_state.setdefault("retriever_mode", None)
     st.session_state.setdefault("messages", [])
@@ -50,7 +51,9 @@ def safe_upload_name(name: str) -> str:
     return basename or "document"
 
 
-def build_session_index(uploads: list[tuple[str, bytes]]) -> tuple[Path, int, list[str]]:
+def build_session_index(
+    uploads: list[tuple[str, bytes]],
+) -> tuple[Path, int, list[str], list[str]]:
     """Create a new Qdrant index isolated to this browser session."""
     session_root = WORKSPACE_ROOT / st.session_state.workspace_id
     build_root = session_root / uuid.uuid4().hex
@@ -66,9 +69,11 @@ def build_session_index(uploads: list[tuple[str, bytes]]) -> tuple[Path, int, li
             (upload_dir / stored_name).write_bytes(contents)
             stored_to_original[stored_name] = safe_name
 
-        chunks = run_ingestion(str(upload_dir))
+        parse_errors: list[str] = []
+        chunks = run_ingestion(str(upload_dir), parser="native", errors=parse_errors)
         if not chunks:
-            raise ValueError("No readable text was found in the uploaded documents.")
+            detail = "\n".join(parse_errors) or "No extractable text was found."
+            raise ValueError(detail)
 
         # Keep the user's original filenames in citations and avoid exposing temp paths.
         for chunk in chunks:
@@ -87,7 +92,7 @@ def build_session_index(uploads: list[tuple[str, bytes]]) -> tuple[Path, int, li
 
         # The indexed text stays in the local Qdrant payload; discard original uploads.
         shutil.rmtree(upload_dir, ignore_errors=True)
-        return build_root, len(chunks), [name for name, _ in uploads]
+        return build_root, len(chunks), [name for name, _ in uploads], parse_errors
     except Exception:
         shutil.rmtree(build_root, ignore_errors=True)
         raise
@@ -111,6 +116,7 @@ def clear_workspace() -> None:
     st.session_state.index_path = None
     st.session_state.index_files = []
     st.session_state.chunk_count = 0
+    st.session_state.ingestion_warnings = []
     st.session_state.messages = []
 
 
@@ -217,13 +223,16 @@ with st.sidebar:
         try:
             with st.status("Building your knowledge base", expanded=True) as status:
                 status.write("Parsing and chunking uploaded documents…")
-                new_index_path, chunks_count, filenames = build_session_index(uploaded_snapshot)
+                new_index_path, chunks_count, filenames, parse_errors = build_session_index(
+                    uploaded_snapshot
+                )
 
                 old_index = st.session_state.get("index_path")
                 close_retriever()
                 st.session_state.index_path = str(new_index_path)
                 st.session_state.chunk_count = chunks_count
                 st.session_state.index_files = filenames
+                st.session_state.ingestion_warnings = parse_errors
                 st.session_state.messages = []
                 if old_index:
                     old_path = Path(old_index)
@@ -232,13 +241,16 @@ with st.sidebar:
                 status.update(label="Knowledge base ready", state="complete", expanded=False)
             st.rerun()
         except Exception as exc:
-            st.error(f"Could not build the knowledge base: {exc}")
+            detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+            st.error(f"Could not build the knowledge base: {detail}")
 
     if st.session_state.index_path:
         st.success(
             f"Ready · {len(st.session_state.index_files)} files · "
             f"{st.session_state.chunk_count} chunks"
         )
+        for warning in st.session_state.ingestion_warnings:
+            st.warning(warning)
         with st.expander("Indexed documents"):
             for filename in st.session_state.index_files:
                 st.write(filename)
